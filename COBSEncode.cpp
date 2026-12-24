@@ -3,7 +3,7 @@
 #include <optional>
 
 // Encode Method
-std::optional<COBSEncode::ERROR> COBSEncode::encode(std::vector<std::byte>& input, std::vector<std::byte>& output){
+std::optional<COBSEncode::ERROR> COBSEncode::encode(const std::vector<std::byte>& input, std::vector<std::byte>& output){
     // check input and output vectors
     if (input.size() != 254 or output.size() != 256) {
         return COBSEncode::ERROR::INVALID_ARGUMENTS;
@@ -43,7 +43,7 @@ std::optional<COBSEncode::ERROR> COBSEncode::encode(std::vector<std::byte>& inpu
     return std::nullopt;
 }
 
-std::optional<COBSEncode::ERROR> COBSEncode::decode(std::vector<std::byte>& input, std::vector<std::byte>& output){
+std::optional<COBSEncode::ERROR> COBSEncode::decode(const std::vector<std::byte>& input, std::vector<std::byte>& output){
     // check input and output vectors
     if (input.size() != 256 or output.size() != 254) {
         return COBSEncode::ERROR::INVALID_ARGUMENTS;

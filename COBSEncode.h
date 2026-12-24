@@ -12,9 +12,9 @@ class COBSEncode {
         };
 
         // input requires vector of size 254, output requires vector of size 256
-        static std::optional<ERROR> encode(std::vector<std::byte>& input, std::vector<std::byte>& output);
-         
+        static std::optional<ERROR> encode(const std::vector<std::byte>& input, std::vector<std::byte>& output);
+        
         // input requires vector of size 256, output requires vecotr of size 254
-        static std::optional<ERROR> decode(std::vector<std::byte>& input, std::vector<std::byte>& output);
+        static std::optional<ERROR> decode(const std::vector<std::byte>& input, std::vector<std::byte>& output);
 
 };

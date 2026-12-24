@@ -19,21 +19,21 @@ void debug_print(std::vector<std::byte> input, std::vector<std::byte> output){
 }
 
 TEST(Encode, RejectsWrongInputSize) {
-    Bytes input(10, std::byte{0x01});
+    const Bytes input(10, std::byte{0x01});
     Bytes output(256);
 
     EXPECT_EQ(COBSEncode::encode(input, output), COBSEncode::ERROR::INVALID_ARGUMENTS);
 }
 
 TEST(Encode, RejectsWrongOutputSize) {
-    Bytes input(254, std::byte{0x01});
+    const Bytes input(254, std::byte{0x01});
     Bytes output(10);
 
     EXPECT_EQ(COBSEncode::encode(input, output), COBSEncode::ERROR::INVALID_ARGUMENTS);
 }
 
 TEST(Encode, NoZeros) {
-    Bytes input(254, std::byte{0x01});
+    const Bytes input(254, std::byte{0x01});
     Bytes output(256);
 
     // FF, the 254 data bytes, 00
@@ -46,7 +46,7 @@ TEST(Encode, NoZeros) {
 }
 
 TEST(Encode, AllZeros) {
-    Bytes input(254, std::byte{0x00});
+    const Bytes input(254, std::byte{0x00});
     Bytes output(256);
 
     // 255 distance bytes of 01, then 00
@@ -88,7 +88,7 @@ TEST(Encode, CanBeCalledRepeatedly) {
 
 // A 256-byte output buffer must never be reallocated
 TEST(Encode, DoesNotReallocateOutput) {
-    Bytes input(254, std::byte{0x01});
+    const Bytes input(254, std::byte{0x01});
     Bytes output(256);
     const std::byte* buffer = output.data();
 
@@ -99,7 +99,7 @@ TEST(Encode, DoesNotReallocateOutput) {
 }
 
 TEST(Decode, RejectsWrongInputSize) {
-    Bytes input(10, std::byte{0x01});
+    const Bytes input(10, std::byte{0x01});
     Bytes output(254);
 
     EXPECT_EQ(COBSEncode::decode(input, output), COBSEncode::ERROR::INVALID_ARGUMENTS);
@@ -147,7 +147,7 @@ TEST(Decode, ZeroInMiddle) {
 }
 
 TEST(Decode, RejectsMissingEndMarker) {
-    Bytes input(256, std::byte{0x01});
+    const Bytes input(256, std::byte{0x01});
     Bytes output(254);
 
     EXPECT_EQ(COBSEncode::decode(input, output), COBSEncode::ERROR::MALFORMED_PACKET);
