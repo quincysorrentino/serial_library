@@ -2,73 +2,73 @@
 #include "CRCUtils/CRC.h"
 
 #include <cstddef>
+#include <cstdint>
+#include <span>
 #include <vector>
 
 Packet::Packet(const std::vector<std::byte>& payload){
-    // too big to fit, leave the packet empty
-    if (payload.size() > MAX_PAYLOAD_SIZE){
-        return;
-    }
-
-    // create and serialize the header
-    this->serialized_header_.reserve(HEADER_SIZE);
-    setHeader(payload);
-    serializeHeader();
-
-    // set the payload
-    this->payload_ = payload;
-
-    // package the header and payload
-    this->finalSerialized_.reserve(HEADER_SIZE + this->payload_.size() + CRC_SIZE);
-    this->finalSerialized_.insert(this->finalSerialized_.end(), this->serialized_header_.begin(), this->serialized_header_.end());
-    this->finalSerialized_.insert(this->finalSerialized_.end(), this->payload_.begin(), this->payload_.end());
-
-    // create the crc from the header and payload, then append it
-    setCRC(this->finalSerialized_);
-    this->finalSerialized_.push_back(static_cast<std::byte>(this->crc_));
+    this->buffer_.reserve(MAX_PACKET_SIZE);
+    setPayload(payload);
 }
 
-void Packet::setHeader(const std::vector<std::byte>& payload){
+bool Packet::setPayload(const std::vector<std::byte>& payload){
+    // removes the old packet but keeps the memory
+    this->buffer_.clear();
+
+    // too big to fit, leave the packet empty
     if (payload.size() > MAX_PAYLOAD_SIZE){
-        return;
+        return false;
     }
 
-    this->header_.messageID = 0;
-    this->header_.length = payload.size();
-    this->header_.sequenceNum = 0;
-    this->header_.flag = 0;
+    // header, in the same order as the Header struct
+    // messageID
+    this->buffer_.push_back(std::byte{0});
+    // length                 
+    this->buffer_.push_back(static_cast<std::byte>(payload.size()));
+    // sequenceNum
+    this->buffer_.push_back(std::byte{0});
+    // flag                          
+    this->buffer_.push_back(std::byte{0});         
+
+    // insert the paylaod into the packer
+    this->buffer_.insert(this->buffer_.end(), payload.begin(), payload.end());
+
+    // the crc covers the header and payload
+    this->buffer_.push_back(static_cast<std::byte>(CRC::calculate(this->buffer_)));
+
+    return true;
 }
 
 Packet::Header Packet::getHeader() const{
-    return this->header_;
+    if (this->buffer_.empty()){
+        return Header{};
+    }
+
+    return Header{
+        std::to_integer<uint8_t>(this->buffer_[0]),
+        std::to_integer<uint8_t>(this->buffer_[1]),
+        std::to_integer<uint8_t>(this->buffer_[2]),
+        std::to_integer<uint8_t>(this->buffer_[3]),
+    };
 }
 
-std::vector<std::byte>& Packet::getSerializedHeader(){
-    return this->serialized_header_;
-}
+std::span<const std::byte> Packet::getPayload() const{
+    if (this->buffer_.empty()){
+        return {};
+    }
 
-void Packet::serializeHeader(){
-    this->serialized_header_.clear();
-
-    // pushback all the values
-    this->serialized_header_.push_back(static_cast<std::byte>(this->header_.messageID));
-    this->serialized_header_.push_back(static_cast<std::byte>(this->header_.length));
-    this->serialized_header_.push_back(static_cast<std::byte>(this->header_.sequenceNum));
-    this->serialized_header_.push_back(static_cast<std::byte>(this->header_.flag));
-};
-
-std::vector<std::byte>& Packet::getPayload(){
-    return this->payload_;
-}
-
-void Packet::setCRC(std::vector<std::byte>& input){
-    this->crc_ = CRC::calculate(input);
+    // skip the header, and leave off the crc
+    return std::span<const std::byte>(this->buffer_).subspan(HEADER_SIZE, this->buffer_.size() - HEADER_SIZE - CRC_SIZE);
 }
 
 uint8_t Packet::getCRC() const{
-    return this->crc_;
+    if (this->buffer_.empty()){
+        return 0;
+    }
+
+    return std::to_integer<uint8_t>(this->buffer_.back());
 }
 
 const std::vector<std::byte>& Packet::getSerializedPacket() const {
-    return this->finalSerialized_; 
+    return this->buffer_;
 }

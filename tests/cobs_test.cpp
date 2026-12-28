@@ -1,4 +1,4 @@
-#include "COBSEncode.h"
+#include "COBS/COBSEncode.h"
 #include <cstddef>
 #include <random>
 #include <ostream>

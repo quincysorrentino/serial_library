@@ -1,14 +1,19 @@
+#pragma once
+
 #include <cstddef>
 #include <cstdint>
-#include <optional>
+#include <span>
 #include <vector>
 
 // Max packet size can be 253 bytes to fit inside a cobs encoded packet
+//
+// All memory is allocated in the constructor. Create packets at startup, then reuse them with setPayload.
 class Packet{
     public:
-        const size_t MAX_PAYLOAD_SIZE{248};
-        const size_t HEADER_SIZE{4};
-        const size_t CRC_SIZE{1};
+        static constexpr size_t MAX_PAYLOAD_SIZE{248};
+        static constexpr size_t HEADER_SIZE{4};
+        static constexpr size_t CRC_SIZE{1};
+        static constexpr size_t MAX_PACKET_SIZE{253};
         
         // header size is 4 bytes
         struct Header{
@@ -22,27 +27,33 @@ class Packet{
             uint8_t flag;
         };
 
+        // calls setPayload
         Packet(const std::vector<std::byte>& payload);
 
-        void setHeader(const std::vector<std::byte>& payload);
+        // copying would allocate, and moving would leave a packet without its buffer
+        // copy constructor
+        Packet(const Packet&) = delete;
+        // copy assignment
+        Packet& operator=(const Packet&) = delete;
+
+        // builds the whole packet around a new payload, replacing the old one
+        // returns false and leaves the packet empty if the payload is larger than MAX_PAYLOAD_SIZE
+        bool setPayload(const std::vector<std::byte>& payload);
+
+        // all zeros in the header field if the packet is empty
         Header getHeader() const;
-        std::vector<std::byte>& getSerializedHeader();
-        void serializeHeader();
 
-        std::vector<std::byte>& getPayload();
+        // points into this packet (be careful of changed packets)
+        std::span<const std::byte> getPayload() const;
 
-        void setCRC(std::vector<std::byte>& input);
+        // 0 if the packet is empty
         uint8_t getCRC() const;
 
+        // header, payload, then crc
         const std::vector<std::byte>& getSerializedPacket() const;
 
     private:
-        Header header_{};
-        std::vector<std::byte> serialized_header_;
-        std::vector<std::byte> payload_;
-        uint8_t crc_{0};
-        // header, payload, then crc
-        // empty if the payload was larger than MAX_PAYLOAD_SIZE
-        std::vector<std::byte> finalSerialized_;
+        // the serialized packet, or empty if there is no payload set
+        std::vector<std::byte> buffer_;
 
 };

@@ -1,14 +1,19 @@
-#include "Packet.h"
-#include "CRCUtils/CRC.h"
-#include "../COBS/COBSEncode.h"
+#include "Packet/Packet.h"
+#include "Packet/CRCUtils/CRC.h"
+#include "COBS/COBSEncode.h"
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <iostream>
-#include <ostream>
 #include <vector>
 #include <gtest/gtest.h>
 
 using Bytes = std::vector<std::byte>;
+
+// The first 4 bytes of the serialized packet
+Bytes headerBytes(const Packet& packet) {
+    const Bytes& serialized = packet.getSerializedPacket();
+    return Bytes(serialized.begin(), serialized.begin() + Packet::HEADER_SIZE);
+}
 
 TEST(Header, SetFromPayload) {
     const Packet packet(Bytes(10, std::byte{0x11}));
@@ -21,32 +26,55 @@ TEST(Header, SetFromPayload) {
 }
 
 TEST(SerializeHeader, EmptyPayload) {
-    Packet packet(Bytes{});
+    const Packet packet(Bytes{});
 
-    EXPECT_EQ(packet.getSerializedHeader(), Bytes(4, std::byte{0x00}));
+    // header and crc, with nothing in between
+    ASSERT_EQ(packet.getSerializedPacket().size(), Packet::HEADER_SIZE + Packet::CRC_SIZE);
+    EXPECT_EQ(headerBytes(packet), Bytes(4, std::byte{0x00}));
 }
 
 TEST(SerializeHeader, LengthIsSecondByte) {
-    Packet packet(Bytes(248, std::byte{0x11}));
+    const Packet packet(Bytes(248, std::byte{0x11}));
 
     const Bytes expected{std::byte{0x00}, std::byte{0xF8}, std::byte{0x00}, std::byte{0x00}};
-    EXPECT_EQ(packet.getSerializedHeader(), expected);
-}
-
-// Calling it again must replace the old bytes, not add to them
-TEST(SerializeHeader, CanBeCalledRepeatedly) {
-    Packet packet(Bytes(10, std::byte{0x11}));
-    const Bytes first = packet.getSerializedHeader();
-
-    packet.serializeHeader();
-    EXPECT_EQ(packet.getSerializedHeader(), first);
+    ASSERT_EQ(packet.getSerializedPacket().size(), Packet::MAX_PACKET_SIZE);
+    EXPECT_EQ(headerBytes(packet), expected);
 }
 
 TEST(Payload, IsStored) {
     const Bytes payload{std::byte{0xAA}, std::byte{0x00}, std::byte{0xBB}};
-    Packet packet(payload);
+    const Packet packet(payload);
 
-    EXPECT_EQ(packet.getPayload(), payload);
+    EXPECT_TRUE(std::ranges::equal(packet.getPayload(), payload));
+}
+
+// A reused packet must match a new one, with nothing left from the old payload
+TEST(SetPayload, ReuseMatchesNewPacket) {
+    // starts small, to check that room for the largest packet is always reserved
+    Packet reused(Bytes{});
+    const std::byte* buffer = reused.getSerializedPacket().data();
+
+    for (size_t size : {248, 3, 0, 248}) {
+        const Bytes payload(size, std::byte{0x22});
+        const Packet fresh(payload);
+
+        ASSERT_TRUE(reused.setPayload(payload));
+        EXPECT_EQ(reused.getSerializedPacket(), fresh.getSerializedPacket());
+        // same address, so the buffer was never reallocated
+        EXPECT_EQ(reused.getSerializedPacket().data(), buffer);
+    }
+}
+
+// The old packet must not be sent by mistake after a failed setPayload
+TEST(SetPayload, OversizedPayloadEmptiesPacket) {
+    Packet packet(Bytes(10, std::byte{0x11}));
+
+    EXPECT_FALSE(packet.setPayload(Bytes(249, std::byte{0x11})));
+    EXPECT_TRUE(packet.getSerializedPacket().empty());
+
+    // and it can still be used afterwards
+    EXPECT_TRUE(packet.setPayload(Bytes(10, std::byte{0x11})));
+    EXPECT_EQ(packet.getHeader().length, 10);
 }
 
 TEST(PacketCRC, CoversHeaderAndPayload) {
@@ -96,10 +124,9 @@ TEST(SerializePacket, EveryPayloadSizeSurvivesCOBS) {
 }
 
 TEST(SerializePacket, OversizedPayloadLeavesPacketEmpty) {
-    Packet packet(Bytes(249, std::byte{0x11}));
+    const Packet packet(Bytes(249, std::byte{0x11}));
 
     EXPECT_TRUE(packet.getSerializedPacket().empty());
-    EXPECT_TRUE(packet.getSerializedHeader().empty());
     EXPECT_TRUE(packet.getPayload().empty());
     EXPECT_EQ(packet.getHeader().length, 0);
     EXPECT_EQ(packet.getCRC(), 0);
