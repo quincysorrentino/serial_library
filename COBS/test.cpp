@@ -19,17 +19,19 @@ void debug_print(std::vector<std::byte> input, std::vector<std::byte> output){
 }
 
 TEST(Encode, RejectsWrongInputSize) {
-    const Bytes input(10, std::byte{0x01});
-    Bytes output(256);
+    Bytes output;
 
-    EXPECT_EQ(COBSEncode::encode(input, output), COBSEncode::ERROR::INVALID_ARGUMENTS);
+    EXPECT_EQ(COBSEncode::encode(Bytes{}, output), COBSEncode::ERROR::INVALID_ARGUMENTS);
+    EXPECT_EQ(COBSEncode::encode(Bytes(255, std::byte{0x01}), output), COBSEncode::ERROR::INVALID_ARGUMENTS);
 }
 
-TEST(Encode, RejectsWrongOutputSize) {
-    const Bytes input(254, std::byte{0x01});
-    Bytes output(10);
+TEST(Encode, ShortInput) {
+    const Bytes input{std::byte{0x11}, std::byte{0x00}, std::byte{0x22}};
+    Bytes output;
 
-    EXPECT_EQ(COBSEncode::encode(input, output), COBSEncode::ERROR::INVALID_ARGUMENTS);
+    const Bytes expected{std::byte{0x02}, std::byte{0x11}, std::byte{0x02}, std::byte{0x22}, std::byte{0x00}};
+    ASSERT_FALSE(COBSEncode::encode(input, output).has_value());
+    EXPECT_EQ(output, expected);
 }
 
 TEST(Encode, NoZeros) {
@@ -99,18 +101,23 @@ TEST(Encode, DoesNotReallocateOutput) {
 }
 
 TEST(Decode, RejectsWrongInputSize) {
-    const Bytes input(10, std::byte{0x01});
-    Bytes output(254);
+    Bytes too_long(257, std::byte{0x01});
+    too_long.back() = std::byte{0x00};
+    const Bytes too_short{std::byte{0x01}, std::byte{0x00}};
+    Bytes output;
 
-    EXPECT_EQ(COBSEncode::decode(input, output), COBSEncode::ERROR::INVALID_ARGUMENTS);
+    EXPECT_EQ(COBSEncode::decode(too_long, output), COBSEncode::ERROR::INVALID_ARGUMENTS);
+    EXPECT_EQ(COBSEncode::decode(too_short, output), COBSEncode::ERROR::INVALID_ARGUMENTS);
 }
 
-TEST(Decode, RejectsWrongOutputSize) {
-    Bytes input(256, std::byte{0x01});
-    input.back() = std::byte{0x00};
-    Bytes output(10);
+// Output must shrink to the decoded data, even if it was bigger before
+TEST(Decode, ShortInput) {
+    const Bytes input{std::byte{0x02}, std::byte{0x11}, std::byte{0x02}, std::byte{0x22}, std::byte{0x00}};
+    Bytes output(254);
 
-    EXPECT_EQ(COBSEncode::decode(input, output), COBSEncode::ERROR::INVALID_ARGUMENTS);
+    const Bytes expected{std::byte{0x11}, std::byte{0x00}, std::byte{0x22}};
+    ASSERT_FALSE(COBSEncode::decode(input, output).has_value());
+    EXPECT_EQ(output, expected);
 }
 
 TEST(Decode, NoZeros) {
@@ -197,11 +204,13 @@ TEST(Decode, WorksAfterMalformedPacket) {
 
 TEST(RoundTrip, RandomPackets) {
     std::mt19937 rng(1);   // fixed seed so failures are repeatable
-    Bytes input(254);
-    Bytes encoded(256);
-    Bytes decoded(254);
+    Bytes input;
+    Bytes encoded;
+    Bytes decoded;
 
     for (int i = 0; i < 1000; i++) {
+        // cycles through every size from 1 to 254
+        input.resize(1 + i % 254);
         // Small ranges give lots of zeros, 256 gives few
         const unsigned range = (i % 2 == 0) ? 256 : 3;
         for (std::byte& b : input) {

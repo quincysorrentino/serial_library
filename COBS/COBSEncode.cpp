@@ -4,13 +4,15 @@
 
 // Encode Method
 std::optional<COBSEncode::ERROR> COBSEncode::encode(const std::vector<std::byte>& input, std::vector<std::byte>& output){
-    // check input and output vectors
-    if (input.size() != 254 or output.size() != 256) {
+    // check input size
+    if (input.empty() or input.size() > 254) {
         return COBSEncode::ERROR::INVALID_ARGUMENTS;
     }
 
     // clear output for caution
     output.clear();
+    // one distance byte at the start and one end marker
+    output.reserve(input.size() + 2);
 
     // where we will write the distance entry
     size_t distance_pos = 0;
@@ -44,8 +46,8 @@ std::optional<COBSEncode::ERROR> COBSEncode::encode(const std::vector<std::byte>
 }
 
 std::optional<COBSEncode::ERROR> COBSEncode::decode(const std::vector<std::byte>& input, std::vector<std::byte>& output){
-    // check input and output vectors
-    if (input.size() != 256 or output.size() != 254) {
+    // check input size
+    if (input.size() < 3 or input.size() > 256) {
         return COBSEncode::ERROR::INVALID_ARGUMENTS;
     }
 
@@ -53,6 +55,9 @@ std::optional<COBSEncode::ERROR> COBSEncode::decode(const std::vector<std::byte>
     if (input[input.size() - 1] != std::byte{0x00}) {
         return COBSEncode::ERROR::MALFORMED_PACKET;
     }
+
+    // the decoded data is never longer than this
+    output.resize(input.size() - 2);
 
     size_t out = 0;
     size_t i = 0;
@@ -80,6 +85,9 @@ std::optional<COBSEncode::ERROR> COBSEncode::decode(const std::vector<std::byte>
         }
 
     }
+
+    // shrink to the number of bytes actually decoded
+    output.resize(out);
 
     return std::nullopt;
 }
