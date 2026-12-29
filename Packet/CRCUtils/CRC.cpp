@@ -2,6 +2,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace {
 
@@ -34,7 +35,7 @@ constexpr std::array<uint8_t, 256> TABLE = makeTable();
 
 }
 
-uint8_t CRC::calculate(const std::vector<std::byte>& data, uint8_t previous){
+uint8_t CRC::calculate(std::span<const std::byte> data, uint8_t previous){
     // undoes the previous call's final XOR, or gives the initial 0xFF when previous is 0
     uint8_t crc = previous ^ XOR_VALUE;
 
@@ -45,6 +46,6 @@ uint8_t CRC::calculate(const std::vector<std::byte>& data, uint8_t previous){
     return crc ^ XOR_VALUE;
 }
 
-bool CRC::verify(const std::vector<std::byte>& data, uint8_t expected){
+bool CRC::verify(std::span<const std::byte> data, uint8_t expected){
     return calculate(data) == expected;
 }

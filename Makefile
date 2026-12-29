@@ -5,7 +5,7 @@ CPPFLAGS := -I. -MMD -MP
 GTEST    := $(shell brew --prefix googletest)
 
 BUILD := build
-SRCS  := COBS/COBSEncode.cpp Packet/Packet.cpp Packet/CRCUtils/CRC.cpp
+SRCS  := COBS/COBSEncode.cpp COBS/FrameReader/FrameReader.cpp Packet/Packet.cpp Packet/CRCUtils/CRC.cpp
 # every .cpp file in tests/ is picked up automatically
 TESTS := $(wildcard tests/*.cpp)
 
