@@ -1,73 +1,35 @@
 # serial_library
 
-You've built most of the sending side of a serial protocol.
-  All 31 tests pass, but nothing opens a serial port yet, and
-  there's no receive path.
+A C++23 library for sending and receiving packets over a serial port. It is meant for a live link between a Mac and a microcontroller, and has only been tested against a simulated port so far.
 
-  ┌───────────────────┬─────────────────────────────────────┐
-  │       Piece       │               Status                │
-  ├───────────────────┼─────────────────────────────────────┤
-  │ COBS              │ Done, rejects malformed input       │
-  │ encode/decode     │                                     │
-  ├───────────────────┼─────────────────────────────────────┤
-  │ CRC-8             │ Done, matches the published check   │
-  │                   │ value                               │
-  ├───────────────────┼─────────────────────────────────────┤
-  │                   │ Done                                │
-  │ Building a packet │                                     │
-  │                   │                                     │
-  ├───────────────────┼─────────────────────────────────────┤
-  │ Parsing received  │                                     │
-  │ bytes into a      │ Missing                             │
-  │ packet            │                                     │
-  ├───────────────────┼─────────────────────────────────────┤
-  │ Splitting         │                                     │
-  │ incoming bytes    │ Missing                             │
-  │ into frames       │                                     │
-  ├───────────────────┼─────────────────────────────────────┤
-  │ Opening, reading  │                                     │
-  │ and writing a     │ Missing                             │
-  │ port              │                                     │
-  └───────────────────┴─────────────────────────────────────┘
+## Parts
 
-  What I'd make: a live link to a microcontroller
+| Class | Purpose |
+| --- | --- |
+| `Packet` | Builds and parses packets |
+| `CRC` | CRC-8/SAE-J1850 checksum |
+| `COBSEncode` | Encodes packets so that `0x00` only marks the end of a frame |
+| `FrameReader` | Collects received bytes into decoded frames, dropping corrupt ones |
+| `SerialPort` | Opens, configures, reads and writes a serial port |
 
-  An Arduino, ESP32 or Pico streams sensor readings to your Mac,
-  and your Mac sends commands back, such as "LED on" or "sample
-  at 50 Hz". This uses what you've already designed:
-  - messageID picks the message type, such as sensor reading,
-    command or ack.
-  - sequenceNum reveals dropped packets.
-  - CRC and COBS let the link recover from noise or from
-    connecting mid-stream.
+## Packet format
 
-  Once that works, you could add file transfer or firmware
-  upload with acks and retries, or a live plot of the readings.
+| Message ID | Length | Sequence number | Flag | Payload | CRC |
+| --- | --- | --- | --- | --- | --- |
+| 1 byte | 1 byte | 1 byte | 1 byte | 0-248 bytes | 1 byte |
 
-  Build order
+The CRC covers the header and payload. The whole packet is COBS encoded before it is sent.
 
-  2. Parse packets: add something like
-     Packet::deserialize(bytes) that checks the size, length
-     field and CRC.
-  3. Add a FrameReader: read() can return half a packet or three
-     at once. Collect bytes until 0x00, then decode. If a frame
-     is bad or too long, drop it and resume after the next
-     0x00.
-  4. Add a SerialPort class: wrap open, termios, read and write,
-     and close the port in the destructor.
-  5. Test without hardware: openpty() gives you a fake serial
-     port on your Mac, so two ends can talk to each other.
-  6. Connect a real board. I only see the Mac's built-in ports
-     right now, so no board seems to be connected.
+## Tests
 
-  Steps 1-3 are plain logic you can test the way you already do.
-  FrameReader is the most interesting part, and I'd start there
-  or with parsing.
+Needs macOS, Homebrew and GoogleTest:
 
-  Worth knowing
+```sh
+brew install googletest
+make test
+```
 
-  - CRC strength: CRC-8 misses about 1 in 256 randomly corrupted
-    packets. That's fine for sensor readings, but use CRC-16
-    for file or firmware transfer.
-  - Git cleanup: the three compiled test programs aren't
-    ignored, so add them to .gitignore before you commit.
+## Next steps
+
+- Test with a real board
+- Stream sensor readings to the Mac and send commands back
